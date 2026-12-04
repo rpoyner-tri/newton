@@ -2616,16 +2616,6 @@ class ViewerGL(ViewerBase):
         return True
 
     @override
-    def is_paused(self) -> bool:
-        """
-        Check if the simulation is paused.
-
-        Returns:
-            bool: True if paused, False otherwise.
-        """
-        return self._paused
-
-    @override
     def should_step(self) -> bool:
         """
         Return True if the loop should advance one step.
@@ -2655,14 +2645,6 @@ class ViewerGL(ViewerBase):
         """
         if self.gui is not None:
             self.gui.configure_example_browser(tree, callback)
-
-    def set_reset_callback(self, callback: Callable[[], None] | None) -> None:
-        """Register a callback invoked when the user clicks the Reset button.
-
-        Args:
-            callback: Called with no arguments on reset, or ``None`` to remove.
-        """
-        self._reset_callback = callback
 
     @override
     def close(self):

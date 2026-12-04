@@ -1384,15 +1384,14 @@ class ViewerGui:
             if viewer.model is not None:
                 viewer._edit_display_option(viewer, "_paused", imgui.checkbox, "Pause")
                 imgui.same_line()
-                imgui.begin_disabled(not viewer._paused)
+                imgui.begin_disabled(not viewer.is_paused())
                 if imgui.button("Step"):
-                    viewer._step_requested = True
+                    viewer.request_step()
                 imgui.end_disabled()
-                reset_cb = getattr(viewer, "_reset_callback", None)
-                if reset_cb is not None:
+                if viewer.has_reset_callback():
                     imgui.same_line()
                     if imgui.button("Reset"):
-                        reset_cb()
+                        viewer.request_reset()
                 imgui.separator()
 
             # Top-level collapsing headers injected by the viewer (e.g. example browser)

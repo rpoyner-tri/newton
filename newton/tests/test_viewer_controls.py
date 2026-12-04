@@ -1462,6 +1462,69 @@ class TestViewerBaseShouldStep(unittest.TestCase):
         for _ in range(3):
             self.assertTrue(viewer.should_step())
 
+    def test_set_paused_pauses_and_resumes_stepping(self):
+        """Check that set_paused() stops stepping, and clearing it resumes."""
+        viewer = ViewerNull()
+        self.assertFalse(viewer.is_paused())
+        viewer.set_paused(True)
+        self.assertTrue(viewer.is_paused())
+        self.assertFalse(viewer.should_step())
+        viewer.set_paused(False)
+        self.assertFalse(viewer.is_paused())
+        self.assertTrue(viewer.should_step())
+
+    def test_request_step_advances_exactly_one_step_while_paused(self):
+        """Check that a step request is consumed by the next should_step() call only."""
+        viewer = ViewerNull()
+        viewer.set_paused(True)
+        viewer.request_step()
+        self.assertTrue(viewer.should_step())
+        self.assertFalse(viewer.should_step())
+
+    def test_a_step_request_does_not_linger_after_resuming(self):
+        """Check that a request made while running does not cause an extra step after the next pause."""
+        viewer = ViewerNull()
+        viewer.request_step()
+        self.assertTrue(viewer.should_step())  # running: consumes the request
+        viewer.set_paused(True)
+        self.assertFalse(viewer.should_step())
+
+    def test_reset_callback_registration_and_invocation(self):
+        """Check that the reset callback can be registered, invoked, queried and removed."""
+        viewer = ViewerNull()
+        self.assertFalse(viewer.has_reset_callback())
+        self.assertFalse(viewer.request_reset())  # nothing registered
+        calls = []
+        viewer.set_reset_callback(lambda: calls.append("reset"))
+        self.assertTrue(viewer.has_reset_callback())
+        self.assertTrue(viewer.request_reset())
+        self.assertEqual(calls, ["reset"])
+        viewer.set_reset_callback(None)
+        self.assertFalse(viewer.has_reset_callback())
+        self.assertFalse(viewer.request_reset())
+        self.assertEqual(calls, ["reset"])
+
+    def test_pause_state_does_not_leak_between_viewers(self):
+        """Check that the class-level defaults are not shared mutable state."""
+        first, second = ViewerNull(), ViewerNull()
+        first.set_paused(True)
+        first.request_step()
+        self.assertFalse(second.is_paused())
+        self.assertTrue(second.should_step())
+
+    def test_honors_an_overridden_is_paused(self):
+        """A subclass that overrides is_paused() controls stepping without overriding should_step()."""
+
+        class Frozen(ViewerNull):
+            def is_paused(self):
+                return True
+
+        viewer = Frozen()
+        self.assertFalse(viewer.should_step())
+        viewer.request_step()
+        self.assertTrue(viewer.should_step())
+        self.assertFalse(viewer.should_step())
+
 
 @requires("imgui_bundle")
 class TestViewerGuiRecovery(unittest.TestCase):

@@ -184,6 +184,11 @@ class ViewerBase(ABC):
 
     _supports_deformable_visual_meshes = False
 
+    # Class-level defaults: some backends assign these before calling super().__init__().
+    _paused: bool = False
+    _step_requested: bool = False
+    _reset_callback: Callable[[], None] | None = None
+
     def __init__(self):
         """Initialize shared viewer state and rendering caches."""
         self.time = 0.0
@@ -657,15 +662,68 @@ class ViewerBase(ABC):
         Returns:
             bool: True when simulation stepping is paused.
         """
-        return False
+        return self._paused
 
     def should_step(self) -> bool:
         """Report whether the loop should advance one step.
 
+        Consumes a pending single-step request, so call exactly once per frame.
+
         Returns:
             bool: True when the simulation should step forward.
         """
-        return not self.is_paused()
+        # Honor subclasses that override is_paused(); fall back to the flag for minimal stand-ins.
+        is_paused = getattr(self, "is_paused", None)
+        paused = is_paused() if callable(is_paused) else self._paused
+        if not paused:
+            self._step_requested = False
+            return True
+        if self._step_requested:
+            self._step_requested = False
+            return True
+        return False
+
+    def set_paused(self, paused: bool) -> None:
+        """Pause or resume simulation stepping.
+
+        Args:
+            paused: True to pause, False to resume.
+        """
+        self._paused = bool(paused)
+
+    def request_step(self) -> None:
+        """Request a single simulation step while paused.
+
+        The request is consumed by the next :meth:`should_step` call.
+        """
+        self._step_requested = True
+
+    def has_reset_callback(self) -> bool:
+        """Return True if a reset callback is registered."""
+        return self._reset_callback is not None
+
+    def request_reset(self) -> bool:
+        """Invoke the registered reset callback, as if the Reset button was clicked.
+
+        Unlike :meth:`request_step`, which the run loop consumes later, the callback runs immediately, in the
+        caller's thread. A callback that must not run in the middle of a step can record the request and act on it
+        at the start of the next frame.
+
+        Returns:
+            bool: True if a callback was registered and invoked.
+        """
+        if self._reset_callback is None:
+            return False
+        self._reset_callback()
+        return True
+
+    def set_reset_callback(self, callback: Callable[[], None] | None) -> None:
+        """Register a callback invoked when the user clicks the Reset button.
+
+        Args:
+            callback: Called with no arguments on reset, or ``None`` to remove.
+        """
+        self._reset_callback = callback
 
     def is_rendering_paused(self) -> bool:
         """Report whether updates to the displayed image are paused.
