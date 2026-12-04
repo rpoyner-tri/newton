@@ -9226,6 +9226,7 @@ class TestMuJoCoOptions(unittest.TestCase):
                 solver.ObservableKind.BODY_PARENT_F,
                 solver.ObservableKind.CONTACT_F,
                 solver.ObservableKind.SOLVER_RESIDUAL,
+                solver.ObservableKind.SOLVER_ITERATIONS,
             },
         )
         self.assertIsNotNone(observables.body_qdd)
@@ -9239,7 +9240,10 @@ class TestMuJoCoOptions(unittest.TestCase):
         # Discrete stepping works, but its native integrator has no Python binding
         # for inserting body exports before integration.
         solver = SolverMuJoCo(model, use_mujoco_cpu=True, integrator=int(solver._mujoco.mjtIntegrator.mjINT_DISCRETE))
-        self.assertEqual(solver.supported_observables, qfrc_kinds | {solver.ObservableKind.CONTACT_F})
+        self.assertEqual(
+            solver.supported_observables,
+            qfrc_kinds | {solver.ObservableKind.CONTACT_F, solver.ObservableKind.SOLVER_ITERATIONS},
+        )
         for kind in (solver.ObservableKind.BODY_QDD, solver.ObservableKind.BODY_PARENT_F):
             with self.subTest(integrator="discrete", kind=kind):
                 with self.assertRaisesRegex(ValueError, "does not support"):

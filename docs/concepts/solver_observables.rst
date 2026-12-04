@@ -272,6 +272,12 @@ observable requires the Euler or implicitfast integrator, and on MuJoCo Warp the
 it is unsupported otherwise. The C
 backend simulates a single world and evaluates the value on the host after each step.
 
+:class:`~newton.solvers.SolverMuJoCo` also exposes the number of constraint-solver iterations of the latest step as
+:attr:`~newton.solvers.SolverMuJoCo.ObservableKind.SOLVER_ITERATIONS` through ``observables.solver_iterations``, an
+``int32`` array with the same shape and world mapping as ``SOLVER_RESIDUAL``. A world that uses the solver's whole
+``iterations`` budget has not met the tolerance; read it together with the residual. For RK4 it is the count of the
+last stage.
+
 For :class:`~newton.solvers.SolverVBD`, each particle or rigid body is one block
 of the implicit Euler equations. A block's residual is
 

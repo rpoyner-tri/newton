@@ -633,6 +633,9 @@ class SolverMuJoCo(SolverBase, CouplingInterface):
         OVERFLOW = "overflow"
         """Per-world capacity-overflow bitmask for the most recent step; see :ref:`mujoco_overflow_observable`."""
 
+        SOLVER_ITERATIONS = "solver_iterations"
+        """Per-world number of constraint-solver iterations MuJoCo used in the most recent step."""
+
     @dataclass(eq=False)
     class Observables(SolverBase.Observables):
         """Standard and MuJoCo-specific observable arrays.
@@ -696,6 +699,17 @@ class SolverMuJoCo(SolverBase, CouplingInterface):
         Separate MuJoCo worlds leave the final entry zero.
         """
 
+        solver_iterations: wp.array[wp.int32] | None = SolverBase.Observables.field(  # noqa: RUF009
+            dtype=wp.int32,
+            frequency=AttributeFrequency.WORLD,
+        )
+        """Per-world constraint-solver iteration count of the latest step, shape ``(world_count + 1,)``.
+
+        Compare it with ``iterations`` of the solver: a world at the limit did not meet the tolerance
+        (see also ``SOLVER_RESIDUAL``). Entries follow the same world mapping as :attr:`overflow`. For
+        RK4 it is the count of the last stage.
+        """
+
     class OverflowBits(IntFlag):
         """Bits of the per-world ``Observables.overflow`` bitmask.
 
@@ -724,6 +738,7 @@ class SolverMuJoCo(SolverBase, CouplingInterface):
             ObservableKind.QFRC_CONSTRAINT,
             ObservableKind.QFRC_FRICTIONLOSS,
             ObservableKind.OVERFLOW,
+            ObservableKind.SOLVER_ITERATIONS,
         }
     )
 
@@ -837,6 +852,16 @@ class SolverMuJoCo(SolverBase, CouplingInterface):
         out = np.zeros(self.model.world_count + 1, dtype=np.float32)
         out[self.model.world_count if self._option_world < 0 else 0] = value
         observables.solver_residual.assign(out)
+
+    def _update_solver_iterations(self, observables: SolverBase.Observables) -> None:
+        """Copy MuJoCo Warp's per-world solver iteration counts into ``observables.solver_iterations``."""
+        # Same world mapping as the residual and overflow observables.
+        out = observables.solver_iterations
+        out.zero_()
+        if self._option_world < 0:
+            world_count = self.model.world_count
+            out = out[world_count : world_count + 1]
+        wp.copy(out, self.mjw_data.solver_niter, count=self.mjw_data.nworld)
 
     def _update_solver_residual(self, observables: SolverBase.Observables) -> None:
         """Write MuJoCo's constraint-solver residual of the latest step into ``observables.solver_residual``.
@@ -5560,6 +5585,10 @@ class SolverMuJoCo(SolverBase, CouplingInterface):
                     )
             if observables is not None and observables.is_requested(SolverBase.ObservableKind.SOLVER_RESIDUAL):
                 self._update_solver_residual_cpu(observables)
+            if observables is not None and observables.is_requested(self.ObservableKind.SOLVER_ITERATIONS):
+                out = np.zeros(self.model.world_count + 1, dtype=np.int32)
+                out[self.model.world_count if self._option_world < 0 else 0] = int(self.mj_data.solver_niter[0])
+                observables.solver_iterations.assign(out)
             self._update_newton_state(self.model, state_out, self.mj_data, state_prev=state_in, observables=observables)
         else:
             with wp.ScopedDevice(self.model.device), self._scoped_mujoco_warp_execution():
@@ -5582,6 +5611,8 @@ class SolverMuJoCo(SolverBase, CouplingInterface):
                 self._mujoco_warp_step()
                 if observables is not None and observables.is_requested(SolverBase.ObservableKind.SOLVER_RESIDUAL):
                     self._update_solver_residual(observables)
+                if observables is not None and observables.is_requested(self.ObservableKind.SOLVER_ITERATIONS):
+                    self._update_solver_iterations(observables)
                 if observables is not None and observables.is_requested(self.ObservableKind.OVERFLOW):
                     # Pipeline overflow is relevant only when Newton supplies collision input.
                     newton_contacts = int(not self.mjw_model.opt.run_collision_detection and contacts is not None)
