@@ -123,6 +123,21 @@ def _enable_strict_warnings(allowed_deprecation_warnings=()):
         warnings.filterwarnings("default", message=re.escape(message), category=DeprecationWarning)
 
 
+def _apply_debug_viewer_options(args):  # NVIDIA Modification
+    """Apply the consequences of ``--debug-viewer`` to the parsed arguments and the environment.
+
+    Interactive debugging needs one process that owns the window, and it is repeated often, so it also keeps
+    the Warp kernel cache instead of recompiling every module on each run. Without ``--debug-viewer``, interactive
+    mode is never inherited from the caller's shell into parallel workers.
+    """
+    if args.debug_viewer:
+        args.serial_fallback = True
+        args.no_cache_clear = True
+        os.environ["NEWTON_DEBUG_VIEWER"] = args.debug_viewer
+    else:
+        os.environ.pop("NEWTON_DEBUG_VIEWER", None)
+
+
 def main(argv=None):
     """
     unittest-parallel command-line script main entry point
@@ -263,6 +278,14 @@ def main(argv=None):
         default=False,
         help="Run in a single-process (no spawning) mode without multiprocessing or concurrent.futures.",
     )  # NVIDIA Modification
+    group_parallel.add_argument(
+        "--debug-viewer",
+        metavar="BACKEND",
+        choices=["gl"],
+        default=None,
+        help="Run tests that use the shared debug harness interactively with this viewer backend "
+        "(currently: gl). Implies --serial-fallback and --no-cache-clear. Disabled by default.",
+    )  # NVIDIA Modification
     group_coverage = parser.add_argument_group("coverage options")
     group_coverage.add_argument("--coverage", action="store_true", help="Run tests with coverage")
     group_coverage.add_argument("--coverage-branch", action="store_true", help="Run tests with branch coverage")
@@ -294,6 +317,7 @@ def main(argv=None):
         help="Forward a warp.config override to example subprocesses (repeatable).",
     )
     args = parser.parse_args(args=argv)
+    _apply_debug_viewer_options(args)  # NVIDIA Modification
     if args.parallel_timeout <= 0:
         parser.error("--parallel-timeout must be greater than 0")
     if args.shard_count <= 0:
