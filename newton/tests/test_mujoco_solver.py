@@ -9225,6 +9225,7 @@ class TestMuJoCoOptions(unittest.TestCase):
                 solver.ObservableKind.BODY_QDD,
                 solver.ObservableKind.BODY_PARENT_F,
                 solver.ObservableKind.CONTACT_F,
+                solver.ObservableKind.SOLVER_RESIDUAL,
             },
         )
         self.assertIsNotNone(observables.body_qdd)
